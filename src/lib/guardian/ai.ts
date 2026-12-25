@@ -1,9 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
   assessFacts,
-  buildChronology,
   clipPrompt,
   MAX_PROMPT_CHARS,
+  planChronology,
   replyToGuardian,
   type GuardianChatContext,
 } from "./local-ai";
@@ -16,7 +16,6 @@ export type ChronologyInput = {
 
 const MAX_XAI_CALLS = 8;
 const XAI_WINDOW_MS = 10 * 60 * 1000;
-const MAX_CHRONOLOGY_EVENTS = 40;
 const xaiHits: number[] = [];
 
 function allowXaiCall(): boolean {
@@ -69,13 +68,22 @@ export const xaiStatus = createServerFn({ method: "POST" }).handler(async () => 
 export const reconstructChronology = createServerFn({ method: "POST" })
   .validator((input: ChronologyInput) => input)
   .handler(async ({ data }) => {
-    const events = data.events.slice(0, MAX_CHRONOLOGY_EVENTS).map((event) => ({
-      ...event,
-      label: clipPrompt(event.label, 120),
-      detail: event.detail ? clipPrompt(event.detail, 200) : undefined,
-    }));
-    const local = buildChronology(events);
-    const lines = events
+    // Local reconstruction always uses every event. The remote input cap
+    // only decides whether the model is called at all: over the cap we skip
+    // it explicitly instead of sending a truncated record whose output
+    // would be saved as if it were the complete chronology.
+    const plan = planChronology(data.events);
+    if (plan.remoteSkipped) {
+      return {
+        ok: true as const,
+        text: plan.localText,
+        source: "local" as const,
+        complete: true as const,
+        remoteSkipped: true as const,
+        totalEvents: plan.totalEvents,
+      };
+    }
+    const lines = plan.remoteEvents
       .map((e) => `${e.at} | ${e.kind} | ${e.label}${e.detail ? ` — ${e.detail}` : ""}`)
       .join("\n");
     const text = await completeWithXai(
@@ -83,7 +91,14 @@ export const reconstructChronology = createServerFn({ method: "POST" })
       `Capsule: ${clipPrompt(data.title, 120)}\nDestination: ${clipPrompt(data.destination || "unspecified", 120)}\n\nObserved records:\n${lines}`,
       700,
     );
-    return { ok: true as const, text: text ?? local, source: text ? "xai" : "local" };
+    return {
+      ok: true as const,
+      text: text ?? plan.localText,
+      source: text ? ("xai" as const) : ("local" as const),
+      complete: true as const,
+      remoteSkipped: false as const,
+      totalEvents: plan.totalEvents,
+    };
   });
 
 export const assessSession = createServerFn({ method: "POST" })

@@ -21,6 +21,47 @@ export function buildChronology(events: ChronologyEvent[]): string {
     .join("\n");
 }
 
+export type ChronologyRecord = ChronologyEvent & {
+  kind: string;
+};
+
+/**
+ * Cap on events sent to the remote model in one request. This bounds remote
+ * input only; it must never bound the local reconstruction, which is the
+ * record saved as the capsule chronology.
+ */
+export const MAX_REMOTE_CHRONOLOGY_EVENTS = 40;
+
+export type ChronologyPlan = {
+  /** Complete local chronology built from every event, labels unclipped. */
+  localText: string;
+  totalEvents: number;
+  /**
+   * True when the record exceeds the remote input cap. The remote model is
+   * not called at all in that case, so a partial remote chronology can never
+   * be saved or presented as the complete record.
+   */
+  remoteSkipped: boolean;
+  /** Clipped events for the remote model; empty when remoteSkipped. */
+  remoteEvents: ChronologyRecord[];
+};
+
+export function planChronology(events: ChronologyRecord[]): ChronologyPlan {
+  const remoteSkipped = events.length > MAX_REMOTE_CHRONOLOGY_EVENTS;
+  return {
+    localText: buildChronology(events),
+    totalEvents: events.length,
+    remoteSkipped,
+    remoteEvents: remoteSkipped
+      ? []
+      : events.map((event) => ({
+          ...event,
+          label: clipPrompt(event.label, 120),
+          detail: event.detail ? clipPrompt(event.detail, 200) : undefined,
+        })),
+  };
+}
+
 export function assessFacts(input: {
   title: string;
   expectedEnd: string;
