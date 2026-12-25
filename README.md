@@ -1,5 +1,15 @@
 # GuardianOS
 
+GuardianOS exists to empower individuals with the technology, intelligence and resources necessary to protect their safety, privacy, dignity and civil liberties.
+
+Through environmental awareness, defensive cybersecurity, intelligent threat assessment and secure evidence preservation, GuardianOS seeks to reduce the technological imbalance between individuals and entities capable of monitoring them.
+
+GuardianOS is not designed to facilitate criminal activity, evade lawful accountability or interfere with legitimate law enforcement. Its purpose is to promote transparency, personal autonomy, responsible protection and accountability, regardless of the source of a potential privacy violation.
+
+**Privacy is a right, not an indication of wrongdoing.**
+
+---
+
 A prototype personal safety black box: authorize a session, record observed facts, notify a Circle you named, and seal a capsule. It does not decide if anyone is in danger, monitor you live, encrypt a cloud vault, or dispatch emergency services.
 
 ## What it does
