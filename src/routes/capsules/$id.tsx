@@ -70,9 +70,11 @@ export function CapsuleDetail() {
       if (res.ok) {
         saveChronology(capsule.id, res.text);
         toast(
-          res.source === "local"
-            ? "Chronology written from original records on this device"
-            : "Chronology written from original records",
+          res.remoteSkipped
+            ? `Chronology written from all ${res.totalEvents} original records on this device`
+            : res.source === "local"
+              ? "Chronology written from original records on this device"
+              : "Chronology written from original records",
         );
       } else {
         saveChronology(capsule.id, local);

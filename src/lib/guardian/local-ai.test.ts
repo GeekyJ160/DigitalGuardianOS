@@ -4,7 +4,10 @@ import {
   assessFacts,
   buildChronology,
   clipPrompt,
+  MAX_REMOTE_CHRONOLOGY_EVENTS,
+  planChronology,
   replyToGuardian,
+  type ChronologyRecord,
 } from "./local-ai.ts";
 
 describe("buildChronology", () => {
@@ -22,6 +25,56 @@ describe("buildChronology", () => {
 
   it("handles an empty record", () => {
     assert.equal(buildChronology([]), "No observed events were recorded.");
+  });
+});
+
+describe("planChronology", () => {
+  const record = (i: number, kind = "checkin", label = `Event ${i}`): ChronologyRecord => ({
+    at: `T${i}`,
+    kind,
+    label,
+  });
+
+  it("keeps late SOS and sealing events in the local chronology past the remote cap", () => {
+    const events = Array.from({ length: 55 }, (_, i) => record(i));
+    events[50] = record(50, "sos", "SOS recorded");
+    events[54] = record(54, "session_sealed", "Session sealed");
+    const plan = planChronology(events);
+    assert.equal(plan.totalEvents, 55);
+    assert.equal(plan.remoteSkipped, true);
+    assert.deepEqual(plan.remoteEvents, []);
+    const lines = plan.localText.split("\n");
+    assert.equal(lines.length, 55);
+    assert.equal(lines[0], "T0 — Event 0");
+    assert.equal(lines[50], "T50 — SOS recorded");
+    assert.equal(lines[54], "T54 — Session sealed");
+  });
+
+  it("sends every event to the remote model at exactly the cap", () => {
+    const events = Array.from({ length: MAX_REMOTE_CHRONOLOGY_EVENTS }, (_, i) =>
+      record(i),
+    );
+    const plan = planChronology(events);
+    assert.equal(plan.remoteSkipped, false);
+    assert.equal(plan.remoteEvents.length, MAX_REMOTE_CHRONOLOGY_EVENTS);
+    assert.equal(plan.localText.split("\n").length, MAX_REMOTE_CHRONOLOGY_EVENTS);
+  });
+
+  it("skips the remote model one event past the cap instead of truncating", () => {
+    const events = Array.from(
+      { length: MAX_REMOTE_CHRONOLOGY_EVENTS + 1 },
+      (_, i) => record(i),
+    );
+    const plan = planChronology(events);
+    assert.equal(plan.remoteSkipped, true);
+    assert.equal(plan.localText.split("\n").length, MAX_REMOTE_CHRONOLOGY_EVENTS + 1);
+  });
+
+  it("clips remote labels but keeps local labels whole", () => {
+    const long = "x".repeat(200);
+    const plan = planChronology([record(0, "note", long)]);
+    assert.equal(plan.remoteEvents[0]?.label.length, 120);
+    assert.match(plan.localText, new RegExp(long));
   });
 });
 

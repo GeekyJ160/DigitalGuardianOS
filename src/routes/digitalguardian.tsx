@@ -1,11 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CapsuleMark } from "@/components/capsule-mark";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { replyToGuardian } from "@/lib/guardian/local-ai";
 import {
+  clearSpaceCapsule,
+  loadSpaceCapsule,
   recordSpaceSos,
+  saveSpaceCapsule,
   sealSpaceDemo,
   startSpaceDemo,
   type SpaceCapsule,
@@ -20,10 +23,25 @@ export const Route = createFileRoute("/digitalguardian")({
 function DigitalGuardianDemo() {
   const [session, setSession] = useState<SpaceSession | null>(null);
   const [capsule, setCapsule] = useState<SpaceCapsule | null>(null);
+  // Whether the sealed capsule is actually saved in this browser. Null until
+  // a capsule exists; false means a refresh will lose it and we say so.
+  const [capsuleSaved, setCapsuleSaved] = useState<boolean | null>(null);
   const [reply, setReply] = useState("");
 
+  // Restore a previously sealed demo capsule from this browser's storage so
+  // a refresh does not lose it. Runs client-side only, after first render.
+  useEffect(() => {
+    const restored = loadSpaceCapsule(window.localStorage);
+    if (restored) {
+      setCapsule(restored);
+      setCapsuleSaved(true);
+    }
+  }, []);
+
   const onStart = () => {
+    clearSpaceCapsule(window.localStorage);
     setCapsule(null);
+    setCapsuleSaved(null);
     setReply("");
     setSession(startSpaceDemo("Public Space demo"));
   };
@@ -42,7 +60,9 @@ function DigitalGuardianDemo() {
 
   const onSeal = () => {
     if (!session || capsule) return;
-    setCapsule(sealSpaceDemo(session));
+    const sealed = sealSpaceDemo(session);
+    setCapsuleSaved(saveSpaceCapsule(window.localStorage, sealed));
+    setCapsule(sealed);
     setSession(null);
   };
 
@@ -117,9 +137,12 @@ function DigitalGuardianDemo() {
           )}
           {capsule ? (
             <p className="text-xs text-muted">
-              Capsule {capsule.id} sealed on this device. Fingerprint{" "}
+              Capsule {capsule.id} sealed. Fingerprint{" "}
               {capsule.integrityHash.slice(0, 12)}. Location recorded: no.
-              Dispatched: no.
+              Dispatched: no.{" "}
+              {capsuleSaved
+                ? "Saved in this browser on this device for this demo; clearing browser data removes it."
+                : "This browser would not save it, so a refresh will lose it."}
             </p>
           ) : null}
         </Card>
